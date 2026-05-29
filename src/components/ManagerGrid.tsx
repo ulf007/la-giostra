@@ -11,6 +11,14 @@ type ManagerGridProps = {
   rumors: Rumor[];
 };
 
+type MatrixCellState = 'current' | 'past' | 'rumored' | 'empty';
+
+type MatrixCellData = {
+  state: MatrixCellState;
+  latest: Stint | undefined;
+  ariaLabel: string;
+};
+
 export function ManagerGrid({ managers, clubs, stints, rumors }: ManagerGridProps) {
   const [selected, setSelected] = useState<Stint | null>(null);
   const detailRailRef = useRef<HTMLElement | null>(null);
@@ -46,6 +54,20 @@ export function ManagerGrid({ managers, clubs, stints, rumors }: ManagerGridProp
     document.addEventListener('pointerdown', closeOnOutsidePointerDown, true);
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointerDown, true);
   }, [selected]);
+
+  function getCellData(manager: Manager, club: Club): MatrixCellData {
+    const cellStints = stintsByManagerClub.get(`${manager.id}:${club.id}`) ?? [];
+    const current = cellStints.find((stint) => stint.endDate === null);
+    const latest = current ?? cellStints.at(-1);
+    const rumored = activeRumors.has(`${manager.id}:${club.id}`);
+    const state = current ? 'current' : cellStints.length ? 'past' : rumored ? 'rumored' : 'empty';
+
+    return {
+      state,
+      latest,
+      ariaLabel: getCellAriaLabel(manager, club, state),
+    };
+  }
 
   return (
     <section className="matrix-section" aria-labelledby="matrix-title">
@@ -84,11 +106,7 @@ export function ManagerGrid({ managers, clubs, stints, rumors }: ManagerGridProp
                     </div>
                   </th>
                   {clubs.map((club) => {
-                    const cellStints = stintsByManagerClub.get(`${manager.id}:${club.id}`) ?? [];
-                    const current = cellStints.find((stint) => stint.endDate === null);
-                    const latest = current ?? cellStints.at(-1);
-                    const rumored = activeRumors.has(`${manager.id}:${club.id}`);
-                    const state = current ? 'current' : cellStints.length ? 'past' : rumored ? 'rumored' : 'empty';
+                    const { state, latest, ariaLabel } = getCellData(manager, club);
                     const isSelected = Boolean(latest && selected?.id === latest.id);
                     return (
                       <td key={club.id}>
@@ -96,7 +114,7 @@ export function ManagerGrid({ managers, clubs, stints, rumors }: ManagerGridProp
                           className={`matrix-cell matrix-cell--${state}${isSelected ? ' matrix-cell--selected' : ''}`}
                           disabled={!latest}
                           onClick={() => latest && setSelected(latest)}
-                          aria-label={`${manager.name} ${state === 'empty' ? 'has no stint at' : state === 'current' ? 'currently manages' : state === 'rumored' ? 'is rumored at' : 'previously managed'} ${club.name}`}
+                          aria-label={ariaLabel}
                         >
                           {state === 'empty' ? <Circle size={10} /> : state === 'rumored' ? <HelpCircle size={36} strokeWidth={2.5} /> : <Check size={44} strokeWidth={3} />}
                         </button>
@@ -107,6 +125,41 @@ export function ManagerGrid({ managers, clubs, stints, rumors }: ManagerGridProp
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-matrix" role="region" aria-label="Mobile manager club matrix">
+          {managers.map((manager) => (
+            <article key={manager.id} className="mobile-matrix-card">
+              <div className="mobile-matrix-manager">
+                <ManagerPortrait manager={manager} />
+                <div>
+                  <h2>{manager.name}</h2>
+                  <StatusPill manager={manager} compact />
+                </div>
+              </div>
+              <div className="mobile-matrix-clubs">
+                {clubs.map((club) => {
+                  const { state, latest, ariaLabel } = getCellData(manager, club);
+                  const isSelected = Boolean(latest && selected?.id === latest.id);
+                  return (
+                    <button
+                      key={club.id}
+                      className={`mobile-matrix-row mobile-matrix-row--${state}${isSelected ? ' mobile-matrix-row--selected' : ''}`}
+                      disabled={!latest}
+                      onClick={() => latest && setSelected(latest)}
+                      aria-label={ariaLabel}
+                    >
+                      <Crest club={club} size="sm" />
+                      <span className="mobile-matrix-club">{club.name}</span>
+                      <span className="mobile-matrix-state">
+                        {state === 'empty' ? <Circle size={10} /> : state === 'rumored' ? <HelpCircle size={18} strokeWidth={2.5} /> : <Check size={18} strokeWidth={3} />}
+                        {stateLabel(state)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </article>
+          ))}
         </div>
       </div>
       {selected ? (
@@ -164,6 +217,25 @@ function ManagerPortrait({ manager }: { manager: Manager }) {
 
 function shortName(name: string) {
   return name.split(' ').at(-1) ?? name;
+}
+
+function getCellAriaLabel(manager: Manager, club: Club, state: MatrixCellState) {
+  const action = state === 'empty'
+    ? 'has no stint at'
+    : state === 'current'
+      ? 'currently manages'
+      : state === 'rumored'
+        ? 'is rumored at'
+        : 'previously managed';
+
+  return `${manager.name} ${action} ${club.name}`;
+}
+
+function stateLabel(state: MatrixCellState) {
+  if (state === 'current') return 'Current';
+  if (state === 'past') return 'Past';
+  if (state === 'rumored') return 'Rumored';
+  return 'None';
 }
 
 export function dateRange(start: string, end: string | null) {

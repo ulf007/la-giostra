@@ -1,20 +1,25 @@
 import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
 
 type HeaderProps = {
   lastUpdatedAt?: string;
 };
 
 export function Header({ lastUpdatedAt }: HeaderProps) {
+  const [swingCount, setSwingCount] = useState(0);
+
   return (
     <header className="site-header">
-      <div>
-        <p className="masthead-kicker">Serie A managerial carousel</p>
-        <Link to="/" className="brand">
-          <span>La Giostra</span>
-        </Link>
-      </div>
+      <Link to="/" className="brand" aria-label="La Giostra" onClick={() => setSwingCount((count) => count + 1)}>
+        <img
+          key={swingCount}
+          className={swingCount > 0 ? 'brand-logo brand-logo--swing' : 'brand-logo'}
+          src="/assets/la-giostra-logo.svg"
+          alt=""
+        />
+      </Link>
       <div className="header-meta">
-        <p>Seven clubs. Seven familiar touchlines.</p>
+        <p>Tracking Serie A's familiar faces from dugout to dugout.</p>
         {lastUpdatedAt ? (
           <p className="updated">Updated {formatDate(lastUpdatedAt)}</p>
         ) : null}
